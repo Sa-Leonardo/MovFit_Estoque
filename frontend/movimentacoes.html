@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Movimentacoes - Academia Estoque</title>
+  <link href="/assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
+  <link href="/assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
+  <link href="/assets/style.css" rel="stylesheet">
+</head>
+<body>
+  <script src="/assets/vendor/bootstrap/bootstrap.bundle.min.js"></script>
+  <script src="/assets/bootstrap-fallback.js"></script>
+  <script src="/assets/app.js"></script>
+  <script>
+    baseLayout("movimentacoes", "Movimentacoes", "Registre entradas e saidas de estoque.", `
+      <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#movModal"><i class="bi bi-plus-lg me-1"></i>Registrar</button>
+    `);
+
+    const root = document.querySelector("#pageRoot");
+    let produtos = [];
+    let movModal;
+
+    root.innerHTML = `
+      <section class="table-panel">
+        <div id="movTabela"></div>
+      </section>
+
+      <div class="modal fade" id="movModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+          <form class="modal-content" id="movForm">
+            <div class="modal-header">
+              <h2 class="modal-title fs-5">Registrar movimentacao</h2>
+              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <div class="modal-body">
+              <div class="row g-3">
+                <div class="col-12"><label class="form-label">Produto</label><select id="produto_id" class="form-select" required></select></div>
+                <div class="col-md-6"><label class="form-label">Tipo</label><select id="tipo" class="form-select" required><option value="entrada">Entrada</option><option value="saida">Saida</option></select></div>
+                <div class="col-md-6"><label class="form-label">Quantidade</label><input id="movQuantidade" type="number" min="1" class="form-control" required></div>
+                <div class="col-12"><label class="form-label">Observacao</label><textarea id="observacao" class="form-control" rows="3"></textarea></div>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+              <button class="btn btn-success" type="submit">Registrar</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    `;
+
+    document.addEventListener("DOMContentLoaded", () => {
+      movModal = bootstrap.Modal.getOrCreateInstance(document.querySelector("#movModal"));
+    });
+    document.querySelector("#movForm").addEventListener("submit", salvarMovimentacao);
+
+    async function loadAll() {
+      produtos = await api.get("/api/produtos");
+      renderProdutosSelect();
+      const movimentacoes = await api.get("/api/movimentacoes");
+      renderMovimentacoes(movimentacoes);
+    }
+
+    function renderProdutosSelect() {
+      const select = document.querySelector("#produto_id");
+      select.innerHTML = produtos.map(p => `<option value="${p.id}">${escapeHTML(p.nome)} - estoque ${p.quantidade}</option>`).join("");
+      if (!produtos.length) select.innerHTML = `<option value="">Cadastre um produto primeiro</option>`;
+    }
+
+    function renderMovimentacoes(items) {
+      const target = document.querySelector("#movTabela");
+      if (!items.length) {
+        target.innerHTML = `<div class="empty-state">Nenhuma movimentacao registrada.</div>`;
+        return;
+      }
+      target.innerHTML = `
+        <div class="table-responsive">
+          <table class="table align-middle">
+            <thead><tr><th>Produto</th><th>Tipo</th><th>Quantidade</th><th>Observacao</th><th>Data</th></tr></thead>
+            <tbody>
+              ${items.map(item => `
+                <tr>
+                  <td><strong>${escapeHTML(item.produto_nome)}</strong></td>
+                  <td><span class="badge ${item.tipo === "entrada" ? "text-bg-success" : "text-bg-warning"}">${item.tipo}</span></td>
+                  <td>${item.quantidade}</td>
+                  <td>${escapeHTML(item.observacao || "-")}</td>
+                  <td>${dateTime(item.data)}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    async function salvarMovimentacao(event) {
+      event.preventDefault();
+      const payload = {
+        produto_id: Number(document.querySelector("#produto_id").value),
+        tipo: document.querySelector("#tipo").value,
+        quantidade: Number(document.querySelector("#movQuantidade").value),
+        observacao: document.querySelector("#observacao").value,
+      };
+      try {
+        await api.post("/api/movimentacoes", payload);
+        document.querySelector("#movForm").reset();
+        movModal.hide();
+        toast("Movimentacao registrada.");
+        await loadAll();
+      } catch (error) {
+        toast(error.message, "danger");
+      }
+    }
+
+    loadAll().catch(error => toast(error.message, "danger"));
+  </script>
+</body>
+</html>

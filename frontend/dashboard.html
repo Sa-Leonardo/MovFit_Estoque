@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard - Academia Estoque</title>
+  <link href="/assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
+  <link href="/assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
+  <link href="/assets/style.css" rel="stylesheet">
+</head>
+<body>
+  <script src="/assets/vendor/bootstrap/bootstrap.bundle.min.js"></script>
+  <script src="/assets/bootstrap-fallback.js"></script>
+  <script src="/assets/app.js"></script>
+  <script>
+    baseLayout("dashboard", "Dashboard", "Visao geral do estoque da academia.", `
+      <button class="btn btn-outline-secondary" onclick="createBackup()"><i class="bi bi-shield-check me-1"></i>Backup</button>
+      <a class="btn btn-success" href="/app/produtos"><i class="bi bi-plus-lg me-1"></i>Novo produto</a>
+    `);
+
+    const root = document.querySelector("#pageRoot");
+
+    async function loadDashboard() {
+      try {
+        const data = await api.get("/api/dashboard");
+        root.innerHTML = `
+          <div class="row g-3 mb-4">
+            <div class="col-md-4">
+              <div class="stat-card">
+                <div><div class="label">Produtos cadastrados</div><div class="value">${data.total_produtos}</div></div>
+                <div class="stat-icon"><i class="bi bi-boxes"></i></div>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="stat-card">
+                <div><div class="label">Estoque baixo</div><div class="value">${data.produtos_estoque_baixo}</div></div>
+                <div class="stat-icon orange"><i class="bi bi-exclamation-triangle"></i></div>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="stat-card">
+                <div><div class="label">Valor em estoque</div><div class="value">${money(data.valor_total_estoque)}</div></div>
+                <div class="stat-icon blue"><i class="bi bi-cash-stack"></i></div>
+              </div>
+            </div>
+          </div>
+          <div class="row g-3">
+            <div class="col-lg-7">
+              <section class="panel">
+                <h2 class="section-title">Movimentacoes recentes</h2>
+                ${renderMovimentacoes(data.movimentacoes_recentes)}
+              </section>
+            </div>
+            <div class="col-lg-5">
+              <section class="panel">
+                <h2 class="section-title">Produtos com estoque baixo</h2>
+                ${renderBaixoEstoque(data.produtos_baixo_estoque)}
+              </section>
+            </div>
+          </div>
+        `;
+      } catch (error) {
+        root.innerHTML = `<div class="alert alert-danger">${escapeHTML(error.message)}</div>`;
+      }
+    }
+
+    function renderMovimentacoes(items) {
+      if (!items.length) return `<div class="empty-state">Nenhuma movimentacao registrada.</div>`;
+      return `
+        <div class="table-responsive">
+          <table class="table align-middle">
+            <thead><tr><th>Produto</th><th>Tipo</th><th>Qtd.</th><th>Data</th></tr></thead>
+            <tbody>
+              ${items.map(item => `
+                <tr>
+                  <td>${escapeHTML(item.produto_nome)}</td>
+                  <td><span class="badge ${item.tipo === "entrada" ? "text-bg-success" : "text-bg-warning"}">${item.tipo}</span></td>
+                  <td>${item.quantidade}</td>
+                  <td>${dateTime(item.data)}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function renderBaixoEstoque(items) {
+      if (!items.length) return `<div class="empty-state">Nenhum produto em nivel critico.</div>`;
+      return `
+        <div class="list-group list-group-flush">
+          ${items.map(item => `
+            <a href="/app/produtos" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center px-0">
+              <span><strong>${escapeHTML(item.nome)}</strong><br><small class="text-muted">${escapeHTML(item.categoria || "Sem categoria")}</small></span>
+              <span class="badge badge-stock-low rounded-pill">${item.quantidade}</span>
+            </a>
+          `).join("")}
+        </div>
+      `;
+    }
+
+    loadDashboard();
+  </script>
+</body>
+</html>

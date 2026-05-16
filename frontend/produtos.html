@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Produtos - Academia Estoque</title>
+  <link href="/assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
+  <link href="/assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
+  <link href="/assets/style.css" rel="stylesheet">
+</head>
+<body>
+  <script src="/assets/vendor/bootstrap/bootstrap.bundle.min.js"></script>
+  <script src="/assets/bootstrap-fallback.js"></script>
+  <script src="/assets/app.js"></script>
+  <script>
+    baseLayout("produtos", "Produtos", "Cadastre, edite e acompanhe itens do estoque.", `
+      <a class="btn btn-outline-secondary" href="/api/produtos/exportar"><i class="bi bi-filetype-csv me-1"></i>CSV</a>
+      <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#produtoModal" onclick="novoProduto()"><i class="bi bi-plus-lg me-1"></i>Novo produto</button>
+    `);
+
+    const root = document.querySelector("#pageRoot");
+    let produtos = [];
+    let produtoModal;
+
+    root.innerHTML = `
+      <section class="table-panel">
+        <div class="toolbar">
+          <input id="busca" class="form-control" placeholder="Buscar por nome, codigo ou fornecedor">
+          <select id="filtroBaixo" class="form-select">
+            <option value="">Todos os produtos</option>
+            <option value="1">Somente estoque baixo</option>
+          </select>
+        </div>
+        <div id="produtosTabela"></div>
+      </section>
+
+      <div class="modal fade" id="produtoModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+          <form class="modal-content" id="produtoForm">
+            <div class="modal-header">
+              <h2 class="modal-title fs-5" id="produtoModalTitle">Produto</h2>
+              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <div class="modal-body">
+              <input type="hidden" id="produtoId">
+              <div class="row g-3">
+                <div class="col-md-8"><label class="form-label">Nome</label><input id="nome" class="form-control" required></div>
+                <div class="col-md-4"><label class="form-label">Codigo</label><input id="codigo" class="form-control"></div>
+                <div class="col-md-6"><label class="form-label">Categoria</label><input id="categoria" class="form-control"></div>
+                <div class="col-md-3"><label class="form-label">Quantidade</label><input id="quantidade" type="number" min="0" class="form-control" required></div>
+                <div class="col-md-3"><label class="form-label">Preço unitário</label><input id="preco" type="number" min="0" step="0.01" class="form-control" required></div>
+                <div class="col-12"><label class="form-label">Fornecedor</label><input id="fornecedor" class="form-control"></div>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+              <button class="btn btn-success" type="submit">Salvar</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    `;
+
+    document.addEventListener("DOMContentLoaded", () => {
+      produtoModal = bootstrap.Modal.getOrCreateInstance(document.querySelector("#produtoModal"));
+    });
+
+    document.querySelector("#busca").addEventListener("input", debounce(loadProdutos, 250));
+    document.querySelector("#filtroBaixo").addEventListener("change", loadProdutos);
+    document.querySelector("#produtoForm").addEventListener("submit", salvarProduto);
+
+    function debounce(fn, wait) {
+      let timer;
+      return (...args) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => fn(...args), wait);
+      };
+    }
+
+    async function loadProdutos() {
+      const busca = document.querySelector("#busca").value;
+      const baixo = document.querySelector("#filtroBaixo").value;
+      const query = new URLSearchParams();
+      if (busca) query.set("busca", busca);
+      if (baixo) query.set("baixo", baixo);
+      produtos = await api.get(`/api/produtos?${query.toString()}`);
+      renderProdutos();
+    }
+
+    function renderProdutos() {
+      const target = document.querySelector("#produtosTabela");
+      if (!produtos.length) {
+        target.innerHTML = `<div class="empty-state">Nenhum produto encontrado.</div>`;
+        return;
+      }
+      target.innerHTML = `
+        <div class="table-responsive">
+          <table class="table align-middle">
+            <thead><tr><th>Produto</th><th>Categoria</th><th>Qtd.</th><th>Preço unitário</th><th>Fornecedor</th><th>Codigo</th><th></th></tr></thead>
+            <tbody>
+              ${produtos.map(p => `
+                <tr>
+                  <td><strong>${escapeHTML(p.nome)}</strong><br><small class="text-muted">Criado em ${dateTime(p.criado_em)}</small></td>
+                  <td>${escapeHTML(p.categoria || "-")}</td>
+                  <td><span class="badge ${p.quantidade <= 5 ? "badge-stock-low" : "text-bg-light"}">${p.quantidade}</span></td>
+                  <td>${money(p.preco)}</td>
+                  <td>${escapeHTML(p.fornecedor || "-")}</td>
+                  <td>${escapeHTML(p.codigo || "-")}</td>
+                  <td class="text-end">
+                    <button class="btn btn-outline-primary btn-icon" title="Editar" onclick="editarProduto(${p.id})"><i class="bi bi-pencil"></i></button>
+                    <button class="btn btn-outline-danger btn-icon" title="Excluir" onclick="excluirProduto(${p.id})"><i class="bi bi-trash"></i></button>
+                  </td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function novoProduto() {
+      document.querySelector("#produtoModalTitle").textContent = "Novo produto";
+      document.querySelector("#produtoForm").reset();
+      document.querySelector("#produtoId").value = "";
+    }
+
+    function editarProduto(id) {
+      const p = produtos.find(item => item.id === id);
+      if (!p) return;
+      document.querySelector("#produtoModalTitle").textContent = "Editar produto";
+      document.querySelector("#produtoId").value = p.id;
+      document.querySelector("#nome").value = p.nome;
+      document.querySelector("#categoria").value = p.categoria;
+      document.querySelector("#quantidade").value = p.quantidade;
+      document.querySelector("#preco").value = p.preco;
+      document.querySelector("#fornecedor").value = p.fornecedor;
+      document.querySelector("#codigo").value = p.codigo;
+      produtoModal.show();
+    }
+
+    async function salvarProduto(event) {
+      event.preventDefault();
+      const id = document.querySelector("#produtoId").value;
+      const payload = {
+        nome: document.querySelector("#nome").value,
+        categoria: document.querySelector("#categoria").value,
+        quantidade: Number(document.querySelector("#quantidade").value),
+        preco: Number(document.querySelector("#preco").value),
+        fornecedor: document.querySelector("#fornecedor").value,
+        codigo: document.querySelector("#codigo").value,
+      };
+      try {
+        if (id) await api.put(`/api/produtos/${id}`, payload);
+        else await api.post("/api/produtos", payload);
+        produtoModal.hide();
+        toast("Produto salvo.");
+        await loadProdutos();
+      } catch (error) {
+        toast(error.message, "danger");
+      }
+    }
+
+    async function excluirProduto(id) {
+      if (!confirm("Excluir este produto e seu historico de movimentacoes?")) return;
+      try {
+        await api.delete(`/api/produtos/${id}`);
+        toast("Produto excluido.");
+        await loadProdutos();
+      } catch (error) {
+        toast(error.message, "danger");
+      }
+    }
+
+    loadProdutos().catch(error => toast(error.message, "danger"));
+  </script>
+</body>
+</html>
