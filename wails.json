@@ -1,0 +1,13 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "MovFit Estoque",
+  "outputfilename": "academia-estoque",
+  "frontend:install": "cmd /c npm.cmd install",
+  "frontend:build": "cmd /c npm.cmd run build",
+  "frontend:dev:watcher": "cmd /c npm.cmd run dev",
+  "frontend:dev:serverUrl": "http://localhost:5173",
+  "author": {
+    "name": "MovFit",
+    "email": ""
+  }
+}
